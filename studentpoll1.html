@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Student - Live Vote</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <style>
+        body { font-family: -apple-system, sans-serif; background: #fff; margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+        .card { width: 90%; max-width: 400px; text-align: center; }
+        .waiting-state { padding: 40px; border: 2px dashed #ddd; border-radius: 20px; color: #888; }
+        .vote-state { display: none; }
+        .btn-option { width: 100%; padding: 25px; margin-bottom: 15px; border-radius: 18px; border: 2px solid #0084ff; background: white; color: #0084ff; font-size: 20px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .btn-option.selected { background: #0084ff; color: white; }
+        .btn-option:disabled { opacity: 0.5; border-color: #ccc; }
+        .spinner { border: 4px solid #f3f3f3; border-top: 4px solid #0084ff; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 0 auto 20px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div id="wait-screen" class="waiting-state">
+        <div class="spinner"></div>
+        <h2 id="wait-msg">Waiting for Teacher to Start...</h2>
+    </div>
+
+    <div id="vote-state" class="vote-state">
+        <h2 id="q-number" style="color: #0084ff; margin-bottom: 10px;">Question</h2>
+        <p style="color: #65676b; margin-bottom: 25px;">Select your answer:</p>
+        <button class="btn-option" id="btnA" onclick="castVote('A')">Option A</button>
+        <button class="btn-option" id="btnB" onclick="castVote('B')">Option B</button>
+        <p id="status-msg" style="margin-top: 15px; font-weight: bold; color: #0084ff;"></p>
+    </div>
+</div>
+
+<script>
+    // Must match the Teacher's Firebase configuration
+    const firebaseConfig = { databaseURL: "https://messenger-poll-demo-default-rtdb.firebaseio.com/" };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database().ref('live_lesson');
+
+    // Scenarios labels to match teacher's list
+    const scenarios = [
+        { a: "Classroom-Based", b: "Social Learning" }, { a: "PLC", b: "Communities of Practice" },
+        { a: "Online Learning", b: "Hybrid Learning" }, { a: "Communities of Practice", b: "Workplace Learning" },
+        { a: "Interdisciplinary", b: "Global Learning" }, { a: "Social Learning", b: "Student Learning" },
+        { a: "Workplace Learning", b: "PLC" }, { a: "Student Learning", b: "Classroom-Based" },
+        { a: "Hybrid Learning", b: "Online Learning" }, { a: "Global Learning", b: "Interdisciplinary" }
+    ];
+
+    let localVoted = false;
+
+    db.on('value', (snap) => {
+        const data = snap.val() || { isStarted: false, qIdx: 0, votesA: 0, votesB: 0 };
+        
+        if (data.isStarted) {
+            // Reset local view if teacher cleared votes for a new question
+            if (data.votesA === 0 && data.votesB === 0) {
+                localVoted = false;
+                document.getElementById('btnA').disabled = false;
+                document.getElementById('btnB').disabled = false;
+                document.getElementById('btnA').classList.remove('selected');
+                document.getElementById('btnB').classList.remove('selected');
+                document.getElementById('status-msg').innerText = "";
+            }
+
+            if (!localVoted) {
+                document.getElementById('wait-screen').style.display = 'none';
+                document.getElementById('vote-state').style.display = 'block';
+                
+                const q = scenarios[data.qIdx];
+                document.getElementById('q-number').innerText = "Question " + (data.qIdx + 1);
+                document.getElementById('btnA').innerText = q.a;
+                document.getElementById('btnB').innerText = q.b;
+            } else {
+                document.getElementById('wait-screen').style.display = 'block';
+                document.getElementById('vote-state').style.display = 'none';
+                document.getElementById('wait-msg').innerText = "Vote Sent! Wait for the teacher...";
+            }
+        } else {
+            document.getElementById('wait-screen').style.display = 'block';
+            document.getElementById('vote-state').style.display = 'none';
+        }
+    });
+
+    function castVote(type) {
+        if (localVoted) return;
+        localVoted = true;
+        
+        // Updates the same Firebase path the teacher is watching
+        db.transaction((data) => {
+            if (data) {
+                if (type === 'A') data.votesA++; else data.votesB++;
+            }
+            return data;
+        });
+
+        document.getElementById('btn' + type).classList.add('selected');
+        document.getElementById('btnA').disabled = true;
+        document.getElementById('btnB').disabled = true;
+        document.getElementById('status-msg').innerText = "Voted Submitted!";
+    }
+</script>
+</body>
+</html>
